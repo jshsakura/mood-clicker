@@ -101,7 +101,7 @@ class MoodSelectScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (MapRules.available && services.mapView.value) ...[
+                      if (MapRules.onThisDevice && services.mapView.value) ...[
                         PressableSurface.icon(
                           box: _headerBox,
                           iconSize: _headerIcon,

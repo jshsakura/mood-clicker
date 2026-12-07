@@ -93,6 +93,15 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
           if-no-files-found: error
+      # The browser build, for hosts that serve the app as a web page. Map off on the web for now.
+      - run: flutter build web --release --dart-define=MAP_URL=${{ vars.MAP_URL }} --dart-define=MAP_KEY=${{ vars.MAP_KEY }}
+      - run: tar -czf mood-clicker-web.tar.gz -C build/web .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mood-clicker-web
+          path: mood-clicker-web.tar.gz
+          retention-days: 14
+          if-no-files-found: error
   # Release the APK and refresh the download page as soon as check has built it, without
   # waiting for the Apple builds below.
   deploy:
