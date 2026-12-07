@@ -13,6 +13,10 @@ abstract final class MapRules {
   /// (SampleMapSource), and the sheet says so.
   static const bool available = true;
 
+  /// Whether the map runs in this build. The web build leaves it out until the map libraries are
+  /// loaded there.
+  static bool get onThisDevice => available && !kIsWeb;
+
   /// H3 resolution of a block. At 7 a hexagon is about 1.2 km on a side, the "about one
   /// kilometer" block of the screen text.
   static const int h3Resolution = 7;

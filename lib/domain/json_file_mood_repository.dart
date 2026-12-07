@@ -92,7 +92,7 @@ class JsonFileMoodRepository implements MoodRepository {
   }
 
   Future<bool> _write(MoodJournal journal) async {
-    final text = jsonEncode(_encode(journal));
+    final text = encodeText(journal);
     if (text == await _currentText()) return false;
     await file.parent.create(recursive: true);
     final temp = File('${file.path}.$pid.${_nextTemp++}.tmp');
@@ -117,8 +117,15 @@ class JsonFileMoodRepository implements MoodRepository {
     }
   }
 
+  /// The journal as the text this repository writes. The web build keeps the same text in
+  /// browser storage, so both read each other's records.
+  static String encodeText(MoodJournal journal) => jsonEncode(_encode(journal));
+
+  /// The journal from [encodeText] output. Throws a FormatException when the text is damaged.
+  static MoodJournal decodeText(String text) => _decode(jsonDecode(text));
+
   /// The same journal always encodes to the same text: days and moods go in a fixed order.
-  Map<String, Object?> _encode(MoodJournal journal) => {
+  static Map<String, Object?> _encode(MoodJournal journal) => {
     'version': _version,
     'days': {
       for (final record in journal.days)
@@ -138,7 +145,7 @@ class JsonFileMoodRepository implements MoodRepository {
     },
   };
 
-  MoodJournal _decode(Object? root) {
+  static MoodJournal _decode(Object? root) {
     final map = _asMap(root, 'file root');
     final version = map['version'];
     if (version is! int || version < _oldestReadable || version > _version) {
@@ -151,7 +158,7 @@ class JsonFileMoodRepository implements MoodRepository {
     ]);
   }
 
-  DayRecord _decodeDay(String key, Object? value, int version) {
+  static DayRecord _decodeDay(String key, Object? value, int version) {
     final day =
         DayKey.tryParse(key) ?? (throw FormatException('bad day key: $key'));
     final entry = _asMap(value, key);
@@ -182,7 +189,10 @@ class JsonFileMoodRepository implements MoodRepository {
     return DayRecord(day, _withOrder(raws), note: note, notePresetId: presetId);
   }
 
-  (String?, String?) _decodeNote(String key, Map<String, Object?> entry) {
+  static (String?, String?) _decodeNote(
+    String key,
+    Map<String, Object?> entry,
+  ) {
     final note = entry['note'];
     final presetId = entry['presetId'];
     if (note != null && note is! String) {
@@ -203,7 +213,7 @@ class JsonFileMoodRepository implements MoodRepository {
 
   /// Uses the saved tap order. A file from before tap order existed has none, so the order is
   /// rebuilt from the timestamps (ties by `Mood` declaration order).
-  Map<Mood, MoodTally> _withOrder(
+  static Map<Mood, MoodTally> _withOrder(
     Map<Mood, ({int count, DateTime at, int? order})> raws,
   ) {
     final saved = raws.values.every((r) => r.order != null);
@@ -222,7 +232,7 @@ class JsonFileMoodRepository implements MoodRepository {
     };
   }
 
-  Map<String, Object?> _asMap(Object? value, String where) {
+  static Map<String, Object?> _asMap(Object? value, String where) {
     if (value is Map<String, Object?>) return value;
     throw FormatException('$where is not an object');
   }

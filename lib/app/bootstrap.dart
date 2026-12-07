@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -26,6 +26,7 @@ import '../map/geo.dart';
 import '../map/h3_grid.dart';
 import '../map/map_server.dart';
 import '../map/map_sharer.dart';
+import '../map/map_rules.dart';
 import '../map/map_source.dart';
 import '../map/server_map_source.dart';
 import '../reminder/flutter_local_notifications_port.dart';
@@ -43,6 +44,7 @@ import 'journal_store.dart';
 import 'phone_tilt.dart';
 import 'seen_hints.dart';
 import 'settings_hub.dart';
+import 'web_stores.dart';
 
 /// The tilt of the phone as an angle: 0 upright, positive when the right edge leans down.
 Stream<double> phoneTilt() => accelerometerEventStream().map(
@@ -51,11 +53,21 @@ Stream<double> phoneTilt() => accelerometerEventStream().map(
 
 /// Builds the real services: files in the app's own folder, the phone's haptics, sound and tilt.
 Future<AppServices> createServices({WidgetBuilder? settingsBuilder}) async {
-  final folder = await getApplicationSupportDirectory();
-  final journal = JournalStore(JsonFileMoodRepository(await journalFile()));
-  final deckStore = JsonFileCheerDeckStore(
-    File('${folder.path}/cheer_decks.json'),
-  );
+  // Every persisted setting in one store; the feel, theme and language
+  // notifiers start from it and the settings screen keeps them in step.
+  final prefs = await SharedPreferences.getInstance();
+
+  // The web build has no files: the journal and the deck positions live in browser storage.
+  final JournalStore journal;
+  final CheerDeckStore deckStore;
+  if (kIsWeb) {
+    journal = JournalStore(PrefsMoodRepository(prefs));
+    deckStore = PrefsCheerDeckStore(prefs);
+  } else {
+    final folder = await getApplicationSupportDirectory();
+    journal = JournalStore(JsonFileMoodRepository(await journalFile()));
+    deckStore = JsonFileCheerDeckStore(File('${folder.path}/cheer_decks.json'));
+  }
   final sound = SoloudSound();
   // The sound engine starts on its own; a failure leaves the app silent, never stuck.
   unawaited(sound.init());
@@ -64,21 +76,22 @@ Future<AppServices> createServices({WidgetBuilder? settingsBuilder}) async {
   final assets = manifest.listAssets().toSet();
   final books = <String, Future<CheerBook>>{};
 
-  // Every persisted setting in one store; the feel, theme and language
-  // notifiers start from it and the settings screen keeps them in step.
-  final prefs = await SharedPreferences.getInstance();
   final settingsStore = SharedPreferencesSettingsStore(prefs);
   final feedback = FeedbackController(haptics: SystemHaptics(), sound: sound);
   final hub = await SettingsHub.open(store: settingsStore, feedback: feedback);
 
-  final notifications = FlutterLocalNotificationsPort();
+  final NotificationPort notifications = kIsWeb
+      ? const SilentNotificationPort()
+      : FlutterLocalNotificationsPort();
   await notifications.initialize();
   final reminder = ReminderController(
     port: notifications,
     store: SettingsReminderSettingsStore(settingsStore),
   );
   await reminder.load();
-  final records = DeviceRecordsPort(store: journal);
+  final RecordsPort records = kIsWeb
+      ? WebRecordsPort(journal)
+      : DeviceRecordsPort(store: journal);
   final resolvedLocale = resolveAppLocale(
     WidgetsBinding.instance.platformDispatcher.locales,
     AppLocalizations.supportedLocales,
@@ -94,7 +107,7 @@ Future<AppServices> createServices({WidgetBuilder? settingsBuilder}) async {
   // and nothing is sent.
   const mapConfig = MapServerConfig.fromEnvironment;
   MapServer? mapServer;
-  if (mapConfig.isSet) {
+  if (mapConfig.isSet && MapRules.onThisDevice) {
     final server = SupabaseMapServer(
       config: mapConfig,
       client: http.Client(),
@@ -153,20 +166,23 @@ Future<AppServices> createServices({WidgetBuilder? settingsBuilder}) async {
         ? const SampleMapSource()
         : ServerMapSource(mapServer),
     location: const GeolocatorCoarseLocation(),
-    weatherSource: MetNorwayWeatherSource(),
+    // The weather service wants a User-Agent, which browsers do not let a page set.
+    weatherSource: kIsWeb ? null : MetNorwayWeatherSource(),
     settingsStore: settingsStore,
     hints: SharedPreferencesSeenHints(prefs),
     reminder: reminder,
     records: records,
     appVersion: info.version,
     settingsBuilder: screen,
-    surfaces: NativeSurfaces(
-      widget: HomeWidgetPublisher(),
-      shortcuts: QuickActionsShortcuts(),
-      links: HomeWidgetLaunchLinks(),
-      shortcutLimit: shortcutLimitFor(defaultTargetPlatform),
-      // The app replaces this once it is running (see SurfaceSync).
-      onLaunchMood: (Mood _) {},
-    ),
+    surfaces: kIsWeb
+        ? null
+        : NativeSurfaces(
+            widget: HomeWidgetPublisher(),
+            shortcuts: QuickActionsShortcuts(),
+            links: HomeWidgetLaunchLinks(),
+            shortcutLimit: shortcutLimitFor(defaultTargetPlatform),
+            // The app replaces this once it is running (see SurfaceSync).
+            onLaunchMood: (Mood _) {},
+          ),
   );
 }
