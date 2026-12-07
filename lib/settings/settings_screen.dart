@@ -283,7 +283,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                     ),
-                    if (MapRules.available)
+                    if (MapRules.onThisDevice)
                       _Section(
                         label: l10n.settings_map,
                         card: [

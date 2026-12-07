@@ -46,12 +46,18 @@ jobs:
         with:
           name: mood-clicker-debug-apk
           path: dist
+      - name: fetch the web build
+        if: env.IS_RELEASE == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: mood-clicker-web
+          path: dist
       - name: release it
         if: env.IS_RELEASE == 'true'
         run: |
           version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
           mv dist/app-debug.apk dist/mood-clicker.apk
-          gh release create "v$version-build.$BUILD" dist/mood-clicker.apk --target "$SHA" --latest \
+          gh release create "v$version-build.$BUILD" dist/mood-clicker.apk dist/mood-clicker-web.tar.gz --target "$SHA" --latest \
             --title "$version (build $BUILD)" \
             --notes "Debug build of main ${SHA::7}, made and tested by ci run $BUILD."
       - name: keep the latest 10 releases

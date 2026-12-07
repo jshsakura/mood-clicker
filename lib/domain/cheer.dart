@@ -109,10 +109,13 @@ class CheerBook {
     return CheerParse(CheerBook._(bundles, bases), List.unmodifiable(warnings));
   }
 
-  /// Parses on another isolate so a large file does not block the first frames.
+  /// Parses on another isolate so a large file does not block the first frames. Browsers have
+  /// no isolates, so the web build parses on the main thread.
   /// A bad file throws [FormatException], like [parse].
   static Future<CheerParse> parseInBackground(String text) =>
-      Isolate.run(() => parse(text));
+      _isWeb ? Future(() => parse(text)) : Isolate.run(() => parse(text));
+
+  static const bool _isWeb = bool.fromEnvironment('dart.library.js_interop');
 
   static Iterable<String> _warningsFor(
     String where,

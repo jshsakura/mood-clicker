@@ -63,6 +63,14 @@ class IpaOnThePage(unittest.TestCase):
         self.assertIn("gh workflow run deploy.yml", wf)
         self.assertIn("github.ref == 'refs/heads/main'", wf)
 
+    def test_the_release_carries_the_web_build_that_ci_made(self):
+        ci = read(".github/workflows/ci.yml")
+        deploy = read(".github/workflows/deploy.yml")
+        self.assertIn("flutter build web --release", ci)
+        self.assertIn("name: mood-clicker-web", ci)
+        self.assertIn("name: mood-clicker-web", deploy)
+        self.assertIn("dist/mood-clicker-web.tar.gz", deploy)
+
     def test_deploy_waits_until_the_site_artifact_is_listed(self):
         # deploy-pages looks the artifact up once; the list can lag the upload (run of 2026-11-20).
         wf = read(".github/workflows/deploy.yml")
